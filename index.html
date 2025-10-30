@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>碳足跡資料庫管理系統</title>
+    <!-- 引入 Chart.js 用於繪製分析圖表 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .header-icon {
+            font-size: 40px;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+        }
+
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+
+        .nav-tabs {
+            display: flex;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+            overflow-x: auto;
+        }
+
+        .nav-tabs button {
+            flex: 1;
+            padding: 15px 20px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: #495057;
+            transition: all 0.3s ease;
+            border-bottom: 3px solid transparent;
+            white-space: nowrap;
+        }
+
+        .nav-tabs button:hover {
+            background: #e9ecef;
+            color: #333;
+        }
+
+        .nav-tabs button.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+            background: white;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .tab-pane {
+            display: none;
+        }
+
+        .tab-pane.active {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .form-section {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+        }
+
+        .form-section h3 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group label {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #495057;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            padding: 10px 12px;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+            transition: all 0.3s ease;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #e9ecef;
+            color: #495057;
+        }
+
+        .btn-secondary:hover {
+            background: #dee2e6;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .table-container {
+            overflow-x: auto;
+            margin-top: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        table thead {
+            background: #f8f9fa;
+            border-bottom: 2px solid #dee2e6;
+        }
+
+        table th {
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #495057;
+        }
+
+        table td {
+            padding: 12px;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        table tbody tr:hover {
+            background: #f8f9fa;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #6c757d;
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+            opacity: 0.5;
+        }
+
+        .empty-state p {
+            font-size: 14px;
+        }
+
+        .alert {
+            padding: 12px 15px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .alert.show {
+            display: block;
+        }
+
+        .alert-success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .alert-error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .footer {
+            background: #f8f9fa;
+            padding: 20px;
+            text-align: center;
+            color: #6c757d;
+            font-size: 12px;
+            border-top: 1px solid #dee2e6;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 5px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .badge-primary {
+            background: #e7f3ff;
+            color: #0050b3;
+        }
+
+        .badge-success {
+            background: #f6ffed;
+            color: #274e0f;
+        }
+
+        /* 分析結果樣式 */
+        #analysisSummaryList {
+            list-style-type: none;
+            margin-top: 15px;
+            font-size: 16px;
+            line-height: 2;
+            padding-left: 0;
+        }
+        #analysisSummaryList li {
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        #analysisSummaryList li span {
+            color: #495057;
+        }
+         #analysisSummaryList li strong {
+            float: right;
+            font-weight: 600;
+            color: #333;
+         }
+        
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-icon">🌍</div>
+            <div>
+                <h1>碳足跡資料庫管理系統</h1>
+                <p>Carbon Footprint Database Management System</p>
+            </div>
+        </div>
+
+        <div class="nav-tabs">
+            <button class="nav-btn active" data-tab="products">📦 產品管理</button>
+            <button class="nav-btn" data-tab="precursor">🔬 前驅物數據</button>
+            <button class="nav-btn" data-tab="manufacturing">⚙️ 製造製程</button>
+            <button class="nav-btn" data-tab="downstream">📊 下游數據</button>
+            <button class="nav-btn" data-tab="compliance">✅ 合規品質</button>
+            <button class="nav-btn" data-tab="audit">📋 稽核報告</button>
+            <!-- 新增的分析頁籤 -->
+            <button class="nav-btn" data-tab="analysis">📈 碳足跡分析</button>
+        </div>
+
+        <div class="content">
+            <div id="alert" class="alert"></div>
+
+            <!-- 產品管理 -->
+            <div id="products" class="tab-pane active">
+                <div class="form-section">
+                    <h3>產品基本資訊</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>產品ID</label>
+                            <input type="text" id="productId" placeholder="例如：FASTENER-001">
+                        </div>
+                        <div class="form-group">
+                            <label>產品名稱與規格</label>
+                            <input type="text" id="productName" placeholder="例如：螺緣螺帽 EN 1661-M10">
+                        </div>
+                        <div class="form-group">
+                            <label>產品海關稅則碼</label>
+                            <input type="text" id="productTariff" placeholder="例如：7318.XX.XXXX">
+                        </div>
+                        <div class="form-group">
+                            <label>功能單位</label>
+                            <input type="text" id="functionalUnit" placeholder="例如：1 kg product">
+                        </div>
+                        <div class="form-group">
+                            <label>生產地/原產國</label>
+                            <input type="text" id="productOrigin" placeholder="例如：TW">
+                        </div>
+                        <div class="form-group">
+                            <label>報告期開始日期</label>
+                            <input type="date" id="reportStartDate">
+                        </div>
+                        <div class="form-group">
+                            <label>報告期結束日期</label>
+                            <input type="date" id="reportEndDate">
+                        </div>
+                        <div class="form-group">
+                            <label>當期總產量</label>
+                            <input type="number" id="totalProduction" placeholder="例如：42508">
+                        </div>
+                        <div class="form-group">
+                            <label>總產量單位</label>
+                            <input type="text" id="productionUnit" placeholder="例如：t/year">
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button class="btn-primary" onclick="addProduct()">💾 儲存產品</button>
+                        <button class="btn-secondary" onclick="resetProductForm()">🔄 重置</button>
+                    </div>
+                </div>
+
+                <h3>產品列表</h3>
+                <div class="table-container">
+                    <table id="productTable">
+                        <thead>
+                            <tr>
+                                <th>產品ID</th>
+                                <th>產品名稱</th>
+                                <th>稅則碼</th>
+                                <th>原產國</th>
+                                <th>總產量</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="productList">
+                            <!-- 數據將由 JS 動態插入 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 前驅物數據 -->
+            <div id="precursor" class="tab-pane">
+                <div class="form-section">
+                    <h3>前驅物數據輸入</h3>
+                    <div class="form-grid">
+                        <!-- 新增：關聯產品 -->
+                        <div class="form-group">
+                            <label>關聯產品</label>
+                            <select id="precursorProductLink">
+                                <option value="">選擇產品</option>
+                                <!-- Populated by JS -->
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>前驅物ID</label>
+                            <input type="text" id="precursorId" placeholder="例如：PRECURSOR-001">
+                        </div>
+                        <div class="form-group">
+                            <label>前驅物名稱</label>
+                            <input type="text" id="precursorName" placeholder="例如：鋼鐵">
+                        </div>
+                        <div class="form-group">
+                            <label>來源國家</label>
+                            <input type="text" id="precursorOrigin" placeholder="例如：China">
+                        </div>
+                        <div class="form-group">
+                            <label>使用量</label>
+                            <input type="number" id="precursorQuantity" placeholder="例如：100">
+                        </div>
+                        <div class="form-group">
+                            <label>單位</label>
+                            <input type="text" id="precursorUnit" placeholder="例如：kg">
+                        </div>
+                        <div class="form-group">
+                            <label>碳排放係數 (kg CO₂/unit)</label>
+                            <input type="number" id="precursorEmissionFactor" placeholder="例如：2.5" step="0.01">
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button class="btn-primary" onclick="addPrecursor()">💾 儲存前驅物</button>
+                        <button class="btn-secondary" onclick="resetPrecursorForm()">🔄 重置</button>
+                    </div>
+                </div>
+
+                <h3>前驅物列表</h3>
+                <div class="table-container">
+                    <table id="precursorTable">
+                        <thead>
+                            <tr>
+                                <th>關聯產品</th>
+                                <th>前驅物ID</th>
+                                <th>名稱</th>
+                                <th>來源國</th>
+                                <th>使用量</th>
+                                <th>碳排放係數</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="precursorList">
+                            <!-- 數據將由 JS 動態插入 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 製造製程 -->
+            <div id="manufacturing" class="tab-pane">
+                <div class="form-section">
+                    <h3>製造製程數據輸入</h3>
+                    <div class="form-grid">
+                        <!-- 新增：關聯產品 -->
+                        <div class="form-group">
+                            <label>關聯產品</label>
+                            <select id="manufacturingProductLink">
+                                <option value="">選擇產品</option>
+                                <!-- Populated by JS -->
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>製程ID</label>
+                            <input type="text" id="processId" placeholder="例如：PROCESS-001">
+                        </div>
+                        <div class="form-group">
+                            <label>製程名稱</label>
+                            <input type="text" id="processName" placeholder="例如：沖壓">
+                        </div>
+                        <div class="form-group">
+                            <label>能源類型</label>
+                            <select id="energyType">
+                                <option value="">選擇能源類型</option>
+                                <option value="electricity">電力</option>
+                                <option value="natural_gas">天然氣</option>
+                                <option value="diesel">柴油</option>
+                                <option value="steam">蒸汽</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>能源消耗量</label>
+                            <input type="number" id="energyConsumption" placeholder="例如：50" step="0.1">
+                        </div>
+                        <div class="form-group">
+                            <label>能源單位</label>
+                            <input type="text" id="energyUnit" placeholder="例如：kWh">
+                        </div>
+                        <div class="form-group">
+                            <label>碳排放係數</label>
+                            <input type="number" id="processEmissionFactor" placeholder="例如：0.5" step="0.01">
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button class="btn-primary" onclick="addManufacturingProcess()">💾 儲存製程</button>
+                        <button class="btn-secondary" onclick="resetManufacturingForm()">🔄 重置</button>
+                    </div>
+                </div>
+
+                <h3>製造製程列表</h3>
+                <div class="table-container">
+                    <table id="manufacturingTable">
+                        <thead>
+                            <tr>
+                                <th>關聯產品</th>
+                                <th>製程ID</th>
+                                <th>名稱</th>
+                                <th>能源類型</th>
+                                <th>能源消耗</th>
+                                <th>碳排放係數</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="manufacturingList">
+                            <!-- 數據將由 JS 動態插入 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 下游數據 -->
+            <div id="downstream" class="tab-pane">
+                <div class="form-section">
+                    <h3>下游生命週期數據輸入</h3>
+                    <div class="form-grid">
+                        <!-- 新增：關聯產品 -->
+                        <div class="form-group">
+                            <label>關聯產品</label>
+                            <select id="downstreamProductLink">
+                                <option value="">選擇產品</option>
+                                <!-- Populated by JS -->
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>下游數據ID</label>
+                            <input type="text" id="downstreamId" placeholder="例如：DOWNSTREAM-001">
+                        </div>
+                        <div class="form-group">
+                            <label>階段名稱</label>
+                            <select id="stageName">
+                                <option value="">選擇階段</option>
+                                <option value="transportation">運輸</option>
+                                <option value="distribution">配送</option>
+                                <option value="use">使用</option>
+                                <option value="disposal">廢棄</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>距離 (km)</label>
+                            <input type="number" id="distance" placeholder="例如：500" step="0.1">
+                        </div>
+                        <div class="form-group">
+                            <label>運輸方式</label>
+                            <select id="transportMode">
+                                <option value="">選擇運輸方式</option>
+                                <option value="truck">卡車</option>
+                                <option value="ship">船舶</option>
+                                <option value="air">飛機</option>
+                                <option value="rail">鐵路</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>碳排放量 (kg CO₂)</label>
+                            <input type="number" id="downstreamEmission" placeholder="例如：100" step="0.1">
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button class="btn-primary" onclick="addDownstreamData()">💾 儲存下游數據</button>
+                        <button class="btn-secondary" onclick="resetDownstreamForm()">🔄 重置</button>
+                    </div>
+                </div>
+
+                <h3>下游數據列表</h3>
+                <div class="table-container">
+                    <table id="downstreamTable">
+                        <thead>
+                            <tr>
+                                <th>關聯產品</th>
+                                <th>數據ID</th>
+                                <th>階段</th>
+                                <th>距離</th>
+                                <th>運輸方式</th>
+                                <th>碳排放量</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="downstreamList">
+                           <!-- 數據將由 JS 動態插入 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 合規品質 -->
+            <div id="compliance" class="tab-pane">
+                <div class="form-section">
+                    <h3>合規與數據品質輸入</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>合規ID</label>
+                            <input type="text" id="complianceId" placeholder="例如：COMPLIANCE-001">
+                        </div>
+                        <div class="form-group">
+                            <label>標準名稱</label>
+                            <input type="text" id="standardName" placeholder="例如：ISO 14067">
+                        </div>
+                        <div class="form-group">
+                            <label>合規狀態</label>
+                            <select id="complianceStatus">
+                                <option value="">選擇狀態</option>
+                                <option value="compliant">符合</option>
+                                <option value="non_compliant">不符合</option>
+                                <option value="pending">待審核</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>數據品質等級</label>
+                            <select id="dataQuality">
+                                <option value="">選擇等級</option>
+                                <option value="high">高</option>
+                                <option value="medium">中</option>
+                                <option value="low">低</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>備註</label>
+                            <textarea id="complianceNotes" placeholder="輸入備註信息"></textarea>
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button class="btn-primary" onclick="addComplianceData()">💾 儲存合規信息</button>
+                        <button class="btn-secondary" onclick="resetComplianceForm()">🔄 重置</button>
+                    </div>
+                </div>
+
+                <h3>合規信息列表</h3>
+                <div class="table-container">
+                    <table id="complianceTable">
+                        <thead>
+                            <tr>
+                                <th>合規ID</th>
+                                <th>標準</th>
+                                <th>狀態</th>
+                                <th>數據品質</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="complianceList">
+                            <!-- 數據將由 JS 動態插入 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 稽核報告 -->
+            <div id="audit" class="tab-pane">
+                <div class="form-section">
+                    <h3>稽核與報告輸入</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>報告ID</label>
+                            <input type="text" id="auditId" placeholder="例如：AUDIT-001">
+                        </div>
+                        <div class="form-group">
+                            <label>報告標題</label>
+                            <input type="text" id="reportTitle" placeholder="例如：2024年碳足跡稽核報告">
+                        </div>
+                        <div class="form-group">
+                            <label>稽核日期</label>
+                            <input type="date" id="auditDate">
+                        </div>
+                        <div class="form-group">
+                            <label>稽核人員</label>
+                            <input type="text" id="auditPerson" placeholder="例如：John Doe">
+                        </div>
+                        <div class="form-group">
+                            <label>稽核結果</label>
+                            <select id="auditResult">
+                                <option value="">選擇結果</option>
+                                <option value="pass">通過</option>
+                                <option value="fail">不通過</option>
+                                <option value="conditional_pass">條件通過</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>報告內容</label>
+                            <textarea id="reportContent" placeholder="輸入報告內容"></textarea>
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button class="btn-primary" onclick="addAuditReport()">💾 儲存報告</button>
+                        <button class="btn-secondary" onclick="resetAuditForm()">🔄 重置</button>
+                    </div>
+                </div>
+
+                <h3>稽核報告列表</h3>
+                <div class="table-container">
+                    <table id="auditTable">
+                        <thead>
+                            <tr>
+                                <th>報告ID</th>
+                                <th>標題</th>
+                                <th>稽核日期</th>
+                                <th>稽核人員</th>
+                                <th>結果</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auditList">
+                            <!-- 數據將由 JS 動態插入 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <!-- 新增的分析頁籤內容 -->
+            <div id="analysis" class="tab-pane">
+                <div class="form-section">
+                    <h3>產品碳足跡分析</h3>
+                    <div class="form-grid" style="grid-template-columns: 1fr 200px;">
+                        <div class="form-group">
+                            <label>選擇要分析的產品</label>
+                            <select id="analysisProductSelect">
+                                <option value="">請選擇產品</option>
+                                <!-- Product options will be added by JS -->
+                            </select>
+                        </div>
+                        <div class="form-group" style="justify-content: flex-end;">
+                            <button class="btn-primary" onclick="runAnalysis()">📊 執行分析</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 分析結果區塊 -->
+                <div id="analysisResult" style="display: none;">
+                    <h3 style="margin-bottom: 20px;">分析結果：<span id="analysisProductName"></span></h3>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 30px;">
+                         <div>
+                            <h4>碳足跡總覽 (kg CO₂e)</h4>
+                            <ul id="analysisSummaryList">
+                                <!-- Analysis results will be added by JS -->
+                            </ul>
+                            <hr style="margin: 20px 0;">
+                            <h4 style="font-size: 18px;">總碳足跡: <span id="analysisTotal" style="font-weight: 700; color: #764ba2;">0</span> kg CO₂e</h4>
+                            <p style="font-size: 12px; color: #6c757d; margin-top: 10px;">
+                                * 此為簡易加總，尚未依功能單位及產量進行正規化。
+                            </p>
+                         </div>
+                         <div style="max-width: 400px; margin: auto; width: 100%;">
+                            <canvas id="analysisChart"></canvas>
+                         </div>
+                    </div>
+                </div>
+                
+                <!-- 預設提示 -->
+                 <div id="analysisEmpty" class="empty-state">
+                    <div class="empty-state-icon">📈</div>
+                    <p>請先選擇一個產品並執行分析</p>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="footer">
+            <p>碳足跡資料庫管理系統 © 2024 | 支援 CBAM 與 CFP-PCR (CNS 14067) 標準</p>
+        </div>
+    </div>
+
+    <script>
+        // 用於分析圖表的全域變數
+        let analysisChartInstance = null;
+
+        // 數據存儲
+        const data = {
+            products: JSON.parse(localStorage.getItem('products')) || [],
+            precursors: JSON.parse(localStorage.getItem('precursors')) || [],
+            manufacturing: JSON.parse(localStorage.getItem('manufacturing')) || [],
+            downstream: JSON.parse(localStorage.getItem('downstream')) || [],
+            compliance: JSON.parse(localStorage.getItem('compliance')) || [],
+            audit: JSON.parse(localStorage.getItem('audit')) || []
+        };
+
+        // 標籤頁切換
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const tabId = this.dataset.tab;
+                
+                document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+                
+                this.classList.add('active');
+                document.getElementById(tabId).classList.add('active');
+            });
+        });
+
+        // 顯示提示信息
+        function showAlert(message, type = 'success') {
+            const alertEl = document.getElementById('alert');
+            alertEl.textContent = message;
+            alertEl.className = `alert show alert-${type}`;
+            setTimeout(() => {
+                alertEl.classList.remove('show');
+            }, 3000);
+        }
+
+        // 保存數據到本地存儲
+        function saveData() {
+            Object.keys(data).forEach(key => {
+                localStorage.setItem(key, JSON.stringify(data[key]));
+            });
+        }
+
+        // --- 輔助函數 ---
+
+        // 填充所有產品下拉選單
+        function populateProductDropdowns() {
+            const products = data.products;
+            const selects = [
+                document.getElementById('precursorProductLink'),
+                document.getElementById('manufacturingProductLink'),
+                document.getElementById('downstreamProductLink'),
+                document.getElementById('analysisProductSelect')
+            ];
+
+            selects.forEach(select => {
+                if (!select) return;
+                // 保存當前選中值
+                const currentValue = select.value;
+                
+                // 清除舊選項
+                while (select.options.length > 1) {
+                    select.remove(1);
+                }
+
+                // 添加新選項
+                products.forEach(product => {
+                    const option = document.createElement('option');
+                    option.value = product.id;
+                    option.textContent = `${product.name} (${product.id})`;
+                    select.appendChild(option);
+                });
+                
+                // 嘗試還原選中值
+                if (products.some(p => p.id === currentValue)) {
+                    select.value = currentValue;
+                }
+            });
+        }
+
+        // 根據 ID 獲取產品名稱
+        function getProductInfo(productId) {
+            if (!productId) return '<span style="color: #999;">未關聯</span>';
+            const product = data.products.find(p => p.id === productId);
+            return product ? product.name : `<span style="color: #dc3545;">產品不存在</span>`;
+        }
+
+        // --- 產品管理 ---
+        let editingProductId = null;
+
+        function addProduct() {
+            const product = {
+                id: document.getElementById('productId').value,
+                name: document.getElementById('productName').value,
+                tariff: document.getElementById('productTariff').value,
+                functionalUnit: document.getElementById('functionalUnit').value,
+                origin: document.getElementById('productOrigin').value,
+                startDate: document.getElementById('reportStartDate').value,
+                endDate: document.getElementById('reportEndDate').value,
+                production: document.getElementById('totalProduction').value,
+                productionUnit: document.getElementById('productionUnit').value
+            };
+
+            if (!product.id || !product.name) {
+                showAlert("請填寫產品ID和名稱", "error");
+                return;
+            }
+
+            if (editingProductId) {
+                const index = data.products.findIndex(p => p.id === editingProductId);
+                if (index !== -1) {
+                    data.products[index] = product;
+                    showAlert("產品已成功更新");
+                }
+                editingProductId = null;
+            } else {
+                if (data.products.some(p => p.id === product.id)) {
+                    showAlert("產品ID已存在，請使用不同的ID", "error");
+                    return;
+                }
+                data.products.push(product);
+                showAlert("產品已成功儲存");
+            }
+            saveData();
+            renderProducts();
+            resetProductForm();
+            populateProductDropdowns(); // 更新下拉選單
+        }
+
+        function renderProducts() {
+            const tbody = document.getElementById('productList');
+            if (data.products.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;"><div class="empty-state"><div class="empty-state-icon">📦</div><p>尚無產品數據，請新增產品</p></div></td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.products.map((product, index) => `
+                <tr>
+                    <td>${product.id}</td>
+                    <td>${product.name}</td>
+                    <td>${product.tariff}</td>
+                    <td><span class="badge badge-primary">${product.origin}</span></td>
+                    <td>${product.production} ${product.productionUnit}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-success" onclick="editProduct(${index})">編輯</button>
+                            <button class="btn-danger" onclick="deleteProduct(${index})">刪除</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function editProduct(index) {
+            const product = data.products[index];
+            document.getElementById("productId").value = product.id;
+            document.getElementById("productName").value = product.name;
+            document.getElementById("productTariff").value = product.tariff;
+            document.getElementById("functionalUnit").value = product.functionalUnit;
+            document.getElementById("productOrigin").value = product.origin;
+            document.getElementById("reportStartDate").value = product.startDate;
+            document.getElementById("reportEndDate").value = product.endDate;
+            document.getElementById("totalProduction").value = product.production;
+            document.getElementById("productionUnit").value = product.productionUnit;
+            editingProductId = product.id;
+            document.querySelector('#products .form-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function deleteProduct(index) {
+            if (window.confirm('確定要刪除此產品嗎？這也會影響到已關聯的數據。')) {
+                data.products.splice(index, 1);
+                saveData();
+                renderProducts();
+                populateProductDropdowns(); // 更新下拉選單
+                showAlert('產品已刪除');
+            }
+        }
+
+        function resetProductForm() {
+            editingProductId = null; 
+            document.getElementById("productId").value = '';
+            document.getElementById("productName").value = '';
+            document.getElementById("productTariff").value = '';
+            document.getElementById("functionalUnit").value = '';
+            document.getElementById("productOrigin").value = '';
+            document.getElementById("reportStartDate").value = '';
+            document.getElementById("reportEndDate").value = '';
+            document.getElementById("totalProduction").value = '';
+            document.getElementById("productionUnit").value = '';
+        }
+
+        // --- 前驅物管理 ---
+        let editingPrecursorId = null;
+
+        function addPrecursor() {
+            const precursor = {
+                productId: document.getElementById('precursorProductLink').value, // 新增
+                id: document.getElementById('precursorId').value,
+                name: document.getElementById('precursorName').value,
+                origin: document.getElementById('precursorOrigin').value,
+                quantity: document.getElementById('precursorQuantity').value,
+                unit: document.getElementById('precursorUnit').value,
+                emissionFactor: document.getElementById('precursorEmissionFactor').value
+            };
+
+            if (!precursor.productId) {
+                showAlert('請選擇一個關聯產品', 'error');
+                return;
+            }
+            if (!precursor.id || !precursor.name) {
+                showAlert('請填寫前驅物ID和名稱', 'error');
+                return;
+            }
+            
+            if (editingPrecursorId) {
+                const index = data.precursors.findIndex(p => p.id === editingPrecursorId);
+                if (index !== -1) {
+                    data.precursors[index] = precursor;
+                    showAlert("前驅物已成功更新");
+                }
+                editingPrecursorId = null;
+            } else {
+                if (data.precursors.some(p => p.id === precursor.id)) {
+                    showAlert("前驅物ID已存在", "error");
+                    return;
+                }
+                data.precursors.push(precursor);
+                showAlert('前驅物已成功儲存');
+            }
+            
+            saveData();
+            renderPrecursors();
+            resetPrecursorForm();
+        }
+        
+        function renderPrecursors() {
+            const tbody = document.getElementById('precursorList');
+            if (data.precursors.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px;"><div class="empty-state"><div class="empty-state-icon">🔬</div><p>尚無前驅物數據，請新增前驅物</p></div></td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.precursors.map((precursor, index) => `
+                <tr>
+                    <td>${getProductInfo(precursor.productId)}</td>
+                    <td>${precursor.id}</td>
+                    <td>${precursor.name}</td>
+                    <td>${precursor.origin}</td>
+                    <td>${precursor.quantity} ${precursor.unit}</td>
+                    <td>${precursor.emissionFactor}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-success" onclick="editPrecursor(${index})">編輯</button>
+                            <button class="btn-danger" onclick="deletePrecursor(${index})">刪除</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+        
+        function editPrecursor(index) {
+            const precursor = data.precursors[index];
+            document.getElementById('precursorProductLink').value = precursor.productId; // 新增
+            document.getElementById('precursorId').value = precursor.id;
+            document.getElementById('precursorName').value = precursor.name;
+            document.getElementById('precursorOrigin').value = precursor.origin;
+            document.getElementById('precursorQuantity').value = precursor.quantity;
+            document.getElementById('precursorUnit').value = precursor.unit;
+            document.getElementById('precursorEmissionFactor').value = precursor.emissionFactor;
+            editingPrecursorId = precursor.id;
+            document.querySelector('#precursor .form-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function deletePrecursor(index) {
+            if (window.confirm('確定要刪除此前驅物嗎？')) {
+                data.precursors.splice(index, 1);
+                saveData();
+                renderPrecursors();
+                showAlert('前驅物已刪除');
+            }
+        }
+
+        function resetPrecursorForm() {
+            editingPrecursorId = null;
+            document.getElementById('precursorProductLink').value = ''; // 新增
+            document.getElementById('precursorId').value = '';
+            document.getElementById('precursorName').value = '';
+            document.getElementById('precursorOrigin').value = '';
+            document.getElementById('precursorQuantity').value = '';
+            document.getElementById('precursorUnit').value = '';
+            document.getElementById('precursorEmissionFactor').value = '';
+        }
+
+        // --- 製造製程管理 ---
+        let editingProcessId = null;
+
+        function addManufacturingProcess() {
+            const process = {
+                productId: document.getElementById('manufacturingProductLink').value, // 新增
+                id: document.getElementById('processId').value,
+                name: document.getElementById('processName').value,
+                energyType: document.getElementById('energyType').value,
+                consumption: document.getElementById('energyConsumption').value,
+                unit: document.getElementById('energyUnit').value,
+                emissionFactor: document.getElementById('processEmissionFactor').value
+            };
+
+            if (!process.productId) {
+                showAlert('請選擇一個關聯產品', 'error');
+                return;
+            }
+            if (!process.id || !process.name) {
+                showAlert('請填寫製程ID和名稱', 'error');
+                return;
+            }
+
+            if (editingProcessId) {
+                const index = data.manufacturing.findIndex(p => p.id === editingProcessId);
+                if (index !== -1) {
+                    data.manufacturing[index] = process;
+                    showAlert("製程已成功更新");
+                }
+                editingProcessId = null;
+            } else {
+                if (data.manufacturing.some(p => p.id === process.id)) {
+                    showAlert("製程ID已存在", "error");
+                    return;
+                }
+                data.manufacturing.push(process);
+                showAlert('製程已成功儲存');
+            }
+            
+            saveData();
+            renderManufacturing();
+            resetManufacturingForm();
+        }
+        
+        function renderManufacturing() {
+            const tbody = document.getElementById('manufacturingList');
+            if (data.manufacturing.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px;"><div class="empty-state"><div class="empty-state-icon">⚙️</div><p>尚無製造製程數據，請新增製程</p></div></td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.manufacturing.map((process, index) => `
+                <tr>
+                    <td>${getProductInfo(process.productId)}</td>
+                    <td>${process.id}</td>
+                    <td>${process.name}</td>
+                    <td>${process.energyType}</td>
+                    <td>${process.consumption} ${process.unit}</td>
+                    <td>${process.emissionFactor}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-success" onclick="editManufacturing(${index})">編輯</button>
+                            <button class="btn-danger" onclick="deleteManufacturing(${index})">刪除</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+        
+        function editManufacturing(index) {
+            const process = data.manufacturing[index];
+            document.getElementById('manufacturingProductLink').value = process.productId; // 新增
+            document.getElementById('processId').value = process.id;
+            document.getElementById('processName').value = process.name;
+            document.getElementById('energyType').value = process.energyType;
+            document.getElementById('energyConsumption').value = process.consumption;
+            document.getElementById('energyUnit').value = process.unit;
+            document.getElementById('processEmissionFactor').value = process.emissionFactor;
+            editingProcessId = process.id;
+            document.querySelector('#manufacturing .form-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function deleteManufacturing(index) {
+            if (window.confirm('確定要刪除此製程嗎？')) {
+                data.manufacturing.splice(index, 1);
+                saveData();
+                renderManufacturing();
+                showAlert('製程已刪除');
+            }
+        }
+
+        function resetManufacturingForm() {
+            editingProcessId = null;
+            document.getElementById('manufacturingProductLink').value = ''; // 新增
+            document.getElementById('processId').value = '';
+            document.getElementById('processName').value = '';
+            document.getElementById('energyType').value = '';
+            document.getElementById('energyConsumption').value = '';
+            document.getElementById('energyUnit').value = '';
+            document.getElementById('processEmissionFactor').value = '';
+        }
+
+        // --- 下游數據管理 ---
+        let editingDownstreamId = null;
+
+        function addDownstreamData() {
+            const downstream = {
+                productId: document.getElementById('downstreamProductLink').value, // 新增
+                id: document.getElementById('downstreamId').value,
+                stage: document.getElementById('stageName').value,
+                distance: document.getElementById('distance').value,
+                transportMode: document.getElementById('transportMode').value,
+                emission: document.getElementById('downstreamEmission').value
+            };
+
+            if (!downstream.productId) {
+                showAlert('請選擇一個關聯產品', 'error');
+                return;
+            }
+            if (!downstream.id || !downstream.stage) {
+                showAlert('請填寫下游數據ID和階段', 'error');
+                return;
+            }
+
+            if (editingDownstreamId) {
+                const index = data.downstream.findIndex(p => p.id === editingDownstreamId);
+                if (index !== -1) {
+                    data.downstream[index] = downstream;
+                    showAlert("下游數據已成功更新");
+                }
+                editingDownstreamId = null;
+            } else {
+                if (data.downstream.some(p => p.id === downstream.id)) {
+                    showAlert("下游數據ID已存在", "error");
+                    return;
+                }
+                data.downstream.push(downstream);
+                showAlert('下游數據已成功儲存');
+            }
+
+            saveData();
+            renderDownstream();
+            resetDownstreamForm();
+        }
+
+        function renderDownstream() {
+            const tbody = document.getElementById('downstreamList');
+            if (data.downstream.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px;"><div class="empty-state"><div class="empty-state-icon">📊</div><p>尚無下游數據，請新增數據</p></div></td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.downstream.map((item, index) => `
+                <tr>
+                    <td>${getProductInfo(item.productId)}</td>
+                    <td>${item.id}</td>
+                    <td>${item.stage}</td>
+                    <td>${item.distance} km</td>
+                    <td>${item.transportMode}</td>
+                    <td>${item.emission} kg CO₂</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-success" onclick="editDownstream(${index})">編輯</button>
+                            <button class="btn-danger" onclick="deleteDownstream(${index})">刪除</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+        
+        function editDownstream(index) {
+            const downstream = data.downstream[index];
+            document.getElementById('downstreamProductLink').value = downstream.productId; // 新增
+            document.getElementById('downstreamId').value = downstream.id;
+            document.getElementById('stageName').value = downstream.stage;
+            document.getElementById('distance').value = downstream.distance;
+            document.getElementById('transportMode').value = downstream.transportMode;
+            document.getElementById('downstreamEmission').value = downstream.emission;
+            editingDownstreamId = downstream.id;
+            document.querySelector('#downstream .form-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function deleteDownstream(index) {
+            if (window.confirm('確定要刪除此下游數據嗎？')) {
+                data.downstream.splice(index, 1);
+                saveData();
+                renderDownstream();
+                showAlert('下游數據已刪除');
+            }
+        }
+
+        function resetDownstreamForm() {
+            editingDownstreamId = null;
+            document.getElementById('downstreamProductLink').value = ''; // 新增
+            document.getElementById('downstreamId').value = '';
+            document.getElementById('stageName').value = '';
+            document.getElementById('distance').value = '';
+            document.getElementById('transportMode').value = '';
+            document.getElementById('downstreamEmission').value = '';
+        }
+
+        // --- 合規管理 ---
+        let editingComplianceId = null;
+
+        function addComplianceData() {
+            const compliance = {
+                id: document.getElementById('complianceId').value,
+                standard: document.getElementById('standardName').value,
+                status: document.getElementById('complianceStatus').value,
+                quality: document.getElementById('dataQuality').value,
+                notes: document.getElementById('complianceNotes').value
+            };
+
+            if (!compliance.id || !compliance.standard) {
+                showAlert('請填寫合規ID和標準名稱', 'error');
+                return;
+            }
+
+            if (editingComplianceId) {
+                const index = data.compliance.findIndex(p => p.id === editingComplianceId);
+                if (index !== -1) {
+                    data.compliance[index] = compliance;
+                    showAlert("合規信息已成功更新");
+                }
+                editingComplianceId = null;
+            } else {
+                if (data.compliance.some(p => p.id === compliance.id)) {
+                    showAlert("合規ID已存在", "error");
+                    return;
+                }
+                data.compliance.push(compliance);
+                showAlert('合規信息已成功儲存');
+            }
+            
+            saveData();
+            renderCompliance();
+            resetComplianceForm();
+        }
+        
+        function renderCompliance() {
+            const tbody = document.getElementById('complianceList');
+            if (data.compliance.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;"><div class="empty-state"><div class="empty-state-icon">✅</div><p>尚無合規信息，請新增信息</p></div></td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.compliance.map((item, index) => `
+                <tr>
+                    <td>${item.id}</td>
+                    <td>${item.standard}</td>
+                    <td><span class="badge badge-${item.status === 'compliant' ? 'success' : 'primary'}">${item.status}</span></td>
+                    <td>${item.quality}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-success" onclick="editCompliance(${index})">編輯</button>
+                            <button class="btn-danger" onclick="deleteCompliance(${index})">刪除</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+        
+        function editCompliance(index) {
+            const compliance = data.compliance[index];
+            document.getElementById('complianceId').value = compliance.id;
+            document.getElementById('standardName').value = compliance.standard;
+            document.getElementById('complianceStatus').value = compliance.status;
+            document.getElementById('dataQuality').value = compliance.quality;
+            document.getElementById('complianceNotes').value = compliance.notes;
+            editingComplianceId = compliance.id;
+            document.querySelector('#compliance .form-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function deleteCompliance(index) {
+            if (window.confirm('確定要刪除此合規信息嗎？')) {
+                data.compliance.splice(index, 1);
+                saveData();
+                renderCompliance();
+                showAlert('合規信息已刪除');
+            }
+        }
+
+        function resetComplianceForm() {
+            editingComplianceId = null;
+            document.getElementById('complianceId').value = '';
+            document.getElementById('standardName').value = '';
+            document.getElementById('complianceStatus').value = '';
+            document.getElementById('dataQuality').value = '';
+            document.getElementById('complianceNotes').value = '';
+        }
+
+        // --- 稽核報告管理 ---
+        let editingAuditId = null;
+
+        function addAuditReport() {
+            const audit = {
+                id: document.getElementById('auditId').value,
+                title: document.getElementById('reportTitle').value,
+                date: document.getElementById('auditDate').value,
+                person: document.getElementById('auditPerson').value,
+                result: document.getElementById('auditResult').value,
+                content: document.getElementById('reportContent').value
+            };
+
+            if (!audit.id || !audit.title) {
+                showAlert('請填寫報告ID和標題', 'error');
+                return;
+            }
+
+            if (editingAuditId) {
+                const index = data.audit.findIndex(p => p.id === editingAuditId);
+                if (index !== -1) {
+                    data.audit[index] = audit;
+                    showAlert("報告已成功更新");
+                }
+                editingAuditId = null;
+            } else {
+                if (data.audit.some(p => p.id === audit.id)) {
+                    showAlert("報告ID已存在", "error");
+                    return;
+                }
+                data.audit.push(audit);
+                showAlert('報告已成功儲存');
+            }
+
+            saveData();
+            renderAudit();
+            resetAuditForm();
+        }
+        
+        function renderAudit() {
+            const tbody = document.getElementById('auditList');
+            if (data.audit.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;"><div class="empty-state"><div class="empty-state-icon">📋</div><p>尚無稽核報告，請新增報告</p></div></td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.audit.map((item, index) => `
+                <tr>
+                    <td>${item.id}</td>
+                    <td>${item.title}</td>
+                    <td>${item.date}</td>
+                    <td>${item.person}</td>
+                    <td><span class="badge badge-${item.result === 'pass' ? 'success' : 'primary'}">${item.result}</span></td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-success" onclick="editAudit(${index})">編輯</button>
+                            <button class="btn-danger" onclick="deleteAudit(${index})">刪除</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+        
+        function editAudit(index) {
+            const audit = data.audit[index];
+            document.getElementById('auditId').value = audit.id;
+            document.getElementById('reportTitle').value = audit.title;
+            document.getElementById('auditDate').value = audit.date;
+            document.getElementById('auditPerson').value = audit.person;
+            document.getElementById('auditResult').value = audit.result;
+            document.getElementById('reportContent').value = audit.content;
+            editingAuditId = audit.id;
+            document.querySelector('#audit .form-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function deleteAudit(index) {
+            if (window.confirm('確定要刪除此報告嗎？')) {
+                data.audit.splice(index, 1);
+                saveData();
+                renderAudit();
+                showAlert('報告已刪除');
+            }
+        }
+
+        function resetAuditForm() {
+            editingAuditId = null;
+            document.getElementById('auditId').value = '';
+            document.getElementById('reportTitle').value = '';
+            document.getElementById('auditDate').value = '';
+            document.getElementById('auditPerson').value = '';
+            document.getElementById('auditResult').value = '';
+            document.getElementById('reportContent').value = '';
+        }
+
+        // --- 碳足跡分析 ---
+        function runAnalysis() {
+            const productId = document.getElementById('analysisProductSelect').value;
+            if (!productId) {
+                showAlert('請選擇一個產品進行分析', 'error');
+                return;
+            }
+
+            const product = data.products.find(p => p.id === productId);
+            if (!product) {
+                showAlert('找不到所選產品', 'error');
+                return;
+            }
+
+            // 1. 計算前驅物排放
+            const productPrecursors = data.precursors.filter(p => p.productId === productId);
+            const precursorEmissions = productPrecursors.reduce((total, p) => {
+                return total + (parseFloat(p.quantity || 0) * parseFloat(p.emissionFactor || 0));
+            }, 0);
+
+            // 2. 計算製造排放
+            const productManufacturing = data.manufacturing.filter(p => p.productId === productId);
+            const manufacturingEmissions = productManufacturing.reduce((total, p) => {
+                return total + (parseFloat(p.consumption || 0) * parseFloat(p.emissionFactor || 0));
+            }, 0);
+
+            // 3. 計算下游排放
+            const productDownstream = data.downstream.filter(p => p.productId === productId);
+            const downstreamEmissions = productDownstream.reduce((total, p) => {
+                return total + parseFloat(p.emission || 0);
+            }, 0);
+            
+            const totalEmissions = precursorEmissions + manufacturingEmissions + downstreamEmissions;
+
+            // 顯示結果
+            document.getElementById('analysisResult').style.display = 'block';
+            document.getElementById('analysisEmpty').style.display = 'none';
+            document.getElementById('analysisProductName').textContent = `${product.name} (${product.id})`;
+            
+            const summaryList = document.getElementById('analysisSummaryList');
+            summaryList.innerHTML = `
+                <li>
+                    <span>🔬 前驅物 (A1)</span>
+                    <strong style="float: right;">${precursorEmissions.toFixed(2)} kg CO₂e</strong>
+                </li>
+                <li>
+                    <span>⚙️ 製造製程 (A3)</span>
+                    <strong style="float: right;">${manufacturingEmissions.toFixed(2)} kg CO₂e</strong>
+                </li>
+                <li>
+                    <span>📊 下游數據 (A4, C, D)</span>
+                    <strong style="float: right;">${downstreamEmissions.toFixed(2)} kg CO₂e</strong>
+                </li>
+            `;
+            
+            document.getElementById('analysisTotal').textContent = totalEmissions.toFixed(2);
+
+            // 渲染圖表
+            const ctx = document.getElementById('analysisChart').getContext('2d');
+            if (analysisChartInstance) {
+                analysisChartInstance.destroy(); // 銷毀舊圖表
+            }
+            analysisChartInstance = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['前驅物', '製造製程', '下游數據'],
+                    datasets: [{
+                        data: [precursorEmissions, manufacturingEmissions, downstreamEmissions],
+                        backgroundColor: [
+                            'rgba(102, 126, 234, 0.8)', // #667eea
+                            'rgba(118, 75, 162, 0.8)', // #764ba2
+                            'rgba(40, 167, 69, 0.8)'  // #28a745
+                        ],
+                        borderColor: [
+                            '#ffffff',
+                            '#ffffff',
+                            '#ffffff'
+                        ],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                        },
+                        title: {
+                            display: true,
+                            text: '碳足跡分佈'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed !== null) {
+                                        label += context.parsed.toFixed(2) + ' kg CO₂e';
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- 初始化 ---
+        function init() {
+            // 首次加載時，移除表格中靜態的 "尚無數據" 提示
+            document.getElementById('productList').innerHTML = '';
+            document.getElementById('precursorList').innerHTML = '';
+            document.getElementById('manufacturingList').innerHTML = '';
+            document.getElementById('downstreamList').innerHTML = '';
+            document.getElementById('complianceList').innerHTML = '';
+            document.getElementById('auditList').innerHTML = '';
+
+            // 渲染所有數據
+            renderProducts();
+            renderPrecursors();
+            renderManufacturing();
+            renderDownstream();
+            renderCompliance();
+            renderAudit();
+
+            // 填充產品下拉列表
+            populateProductDropdowns();
+        }
+
+        // 頁面加載時初始化
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
+
