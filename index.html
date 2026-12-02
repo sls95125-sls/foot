@@ -444,6 +444,10 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span>下載雙產品公式總表 (.xlsx)</span>
           </button>
+          <button id="btn-cloud-auth" class="btn-secondary text-xs" title="登入 Google 帳號以啟用 Firebase 雲端即時同步">
+            <span id="cloud-dot" class="w-2.5 h-2.5 rounded-full" style="background:var(--muted-foreground);"></span>
+            <span id="cloud-btn-text">雲端登入</span>
+          </button>
           <button id="btn-toggle-theme" class="btn-secondary text-xs" title="切換淺色/深色主題">深/淺色</button>
           <button id="btn-reset-data" class="btn-secondary text-xs edit-only" title="重置回 2026-11-06 原始查證基準">重置</button>
         </div>
@@ -457,6 +461,7 @@
           <button class="tab-btn" data-tab="inventory" id="tab-inv-label">碳足跡盤查表 (增修)</button>
           <button class="tab-btn" data-tab="equipment">轄區設備與用電 (20261103)</button>
           <button class="tab-btn" data-tab="audit">稽核與佐證中心 (TÜV)</button>
+          <button class="tab-btn" data-tab="cloud">雲端同步與修改歷程</button>
           <button class="tab-btn" data-tab="lineage">公式連動與匯出說明</button>
         </nav>
         <div id="sync-status-pill" class="text-xs text-[var(--muted-foreground)] whitespace-nowrap hidden xl:block">
@@ -465,6 +470,8 @@
       </div>
     </header>
 
+    <!-- Cloud Sync Status Banner -->
+    <div id="cloud-banner" class="max-w-[1440px] w-full mx-auto px-4 pt-3 hidden"></div>
     <!-- Persistent Live KPI Strip -->
     <section class="max-w-[1440px] w-full mx-auto px-4 pt-4">
       <div id="kpi-strip" class="grid grid-cols-2 md:grid-cols-5 gap-3"></div>
@@ -601,7 +608,20 @@
 
     function curProd() { return state.products[state.activeProduct]; }
 
-    function saveState() {
+    const cloudState = {
+      enabled: false,
+      user: null,
+      authorized: false,
+      checking: false,
+      error: '',
+      allowedEmails: ['sls95125@gmail.com'],
+      versions: { screw: 1, nut: 1, shared: 1 },
+      lastSyncAt: '',
+      lastSyncBy: '',
+      auditLogs: [],
+    };
+
+    function saveState(auditMeta) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           activeProduct: state.activeProduct,
@@ -612,6 +632,9 @@
           equipment: state.equipment,
         }));
       } catch (e) { /* quota ignore */ }
+      if (auditMeta && window.__cloudBridge && window.__cloudBridge.isReady()) {
+        window.__cloudBridge.pushUpdate(auditMeta);
+      }
     }
 
     function showToast(msg) {
@@ -1257,7 +1280,7 @@
             const idx = p.materials.findIndex(x => x.id === id);
             if (idx >= 0) p.materials[idx] = updated;
           }
-          saveState(); renderAll(); showToast(`已儲存 [${p.shortLabel}] ${updated.id} 並即時重算`);
+          saveState({ scope: p.key, action: isNew ? '新增原料' : '編輯原料', target: `${p.shortLabel} · ${updated.id} ${updated.name}`, summary: `投入量=${updated.qty}${updated.qty_unit}, 分配比例=${updated.alloc_ratio}, 係數=${updated.ef}` }); renderAll(); showToast(`已儲存 [${p.shortLabel}] ${updated.id} 並即時重算`);
         });
       } else if (kind === 'mfg') {
         const isNew = !id;
@@ -1298,7 +1321,7 @@
             const idx = p.manufacturing.findIndex(x => x.id === id);
             if (idx >= 0) p.manufacturing[idx] = updated;
           }
-          saveState(); renderAll(); showToast(`已儲存 [${p.shortLabel}] ${updated.id}`);
+          saveState({ scope: p.key, action: isNew ? '新增項目' : '編輯項目', target: `${p.shortLabel} · ${updated.id} ${updated.source_name || updated.name || ''}`, summary: `數量=${updated.total_qty ?? ''}, 係數=${updated.ef}` }); renderAll(); showToast(`已儲存 [${p.shortLabel}] ${updated.id}`);
         });
       } else if (kind === 'wst') {
         const isNew = !id;
@@ -1379,7 +1402,7 @@
             const idx = state.equipment.findIndex(x => x.id === id);
             if (idx >= 0) state.equipment[idx] = updated;
           }
-          saveState(); renderAll(); showToast(`已更新共用設備 ${updated.equipment}`);
+          saveState({ scope: 'shared', action: isNew ? '新增設備' : '編輯設備', target: `${updated.plant_label} · ${updated.equipment}`, summary: `kVA=${updated.kva}, 稼動=${updated.run_min}分, 螺絲=${updated.screw_ton}, 螺帽=${updated.nut_ton}` }); renderAll(); showToast(`已更新共用設備 ${updated.equipment}`);
         });
       } else if (kind === 'elec') {
         const pl = state.elec.find(x => x.meter_no === id);
@@ -1390,7 +1413,7 @@
           <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5">${monthsHtml}</div>
         `, data => {
           pl.monthly_kwh = Array.from({length: 12}, (_, i) => num(data[`m${i}`]));
-          saveState(); renderAll(); showToast(`已更新 ${pl.factory_name} 2025 年度用電`);
+          saveState({ scope: 'shared', action: '編輯電費', target: `${pl.factory_name} (${pl.meter_no})`, summary: `年用電=${pl.monthly_kwh.reduce((a,b)=>a+b,0).toLocaleString()} kWh` }); renderAll(); showToast(`已更新 ${pl.factory_name} 2025 年度用電`);
         });
       } else if (kind === 'basic') {
         openModal(`編輯產品基本資料與宣告產量 · ${p.shortLabel}`, `
@@ -1409,7 +1432,7 @@
           p.info.factory_output_kg = num(data.factory_output_kg) || 35020553.13;
           p.info.contact = data.contact;
           state.elecEf = num(data.elecEf) || 0.6058;
-          saveState(); renderAll(); showToast(`已更新 ${p.shortLabel} 宣告參數`);
+          saveState({ scope: p.key, action: '編輯參數', target: `${p.shortLabel} 基本資料`, summary: `標的產量=${p.info.target_output_kg} kg, 電力係數=${state.elecEf}` }); renderAll(); showToast(`已更新 ${p.shortLabel} 宣告參數`);
         });
       }
     }
@@ -1421,7 +1444,7 @@
       else if (kind === 'mfg') p.manufacturing = p.manufacturing.filter(x => x.id !== id);
       else if (kind === 'wst') p.wastes = p.wastes.filter(x => x.id !== id);
       else if (kind === 'eq') state.equipment = state.equipment.filter(x => x.id !== id);
-      saveState(); renderAll(); showToast(`已刪除 ${id}`);
+      saveState({ scope: kind === 'eq' ? 'shared' : p.key, action: '刪除項目', target: `${kind.toUpperCase()} · ${id}`, summary: `移除項目 ${id}` }); renderAll(); showToast(`已刪除 ${id}`);
     }
 
     // ==================== 6. HEADER SWITCHER & KPI STRIP ====================
@@ -2792,7 +2815,119 @@
     }
 
     // ==================== 14. MAIN RENDERER & EVENTS ====================
+    
+    // ==================== 12B. TAB: CLOUD SYNC, ACCESS & AUDIT LOG ====================
+    function renderCloudTab(all) {
+      const c = cloudState;
+      const isAdmin = c.user && c.user.email === 'sls95125@gmail.com';
+      const logsHtml = c.auditLogs.length ? c.auditLogs.map(l => `
+        <tr>
+          <td class="whitespace-nowrap text-[var(--muted-foreground)]">${esc(l.timeStr || '剛剛')}</td>
+          <td><span class="badge ${l.action.includes('刪除')||l.action.includes('重置')?'badge-warning':'badge-primary'}">${esc(l.action)}</span></td>
+          <td class="font-semibold">${esc(l.target)}</td>
+          <td class="text-[var(--muted-foreground)]">${esc(l.summary)}</td>
+          <td><div class="font-semibold">${esc(l.actorName || l.actorEmail)}</div><div class="text-[var(--muted-foreground)]">${esc(l.actorEmail)}</div></td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="text-center text-[var(--muted-foreground)] py-4">尚無雲端修改紀錄（登入並修改任一原料或設備後，將自動寫入不可竄改的稽核紀錄）</td></tr>`;
+
+      return `
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="surface-card p-4 lg:col-span-6 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-sm font-bold">Google Cloud Firebase 連線狀態 (boltun-iso14067)</h2>
+                  <p class="text-xs text-[var(--muted-foreground)]">資料存放於 Google Cloud Firestore (台灣機房 asia-east1)，多人即時同步</p>
+                </div>
+                <span class="badge ${c.authorized ? 'badge-success' : 'badge-warning'}">${c.authorized ? '已連線並即時同步' : (c.user ? '無授權權限' : '未登入 Google')}</span>
+              </div>
+
+              <div class="surface-subtle p-3 text-xs space-y-1.5">
+                <div><strong>目前登入帳號：</strong>${c.user ? `${esc(c.user.displayName || '')} (${esc(c.user.email)})` : '尚未登入（目前僅顯示本機資料）'}</div>
+                <div><strong>最後雲端更新：</strong>${c.lastSyncAt ? `${esc(c.lastSyncAt)} · 由 ${esc(c.lastSyncBy)}` : '尚未連線雲端'}</div>
+                <div><strong>資料版本號：</strong>螺絲 v${c.versions.screw} · 螺帽 v${c.versions.nut} · 共用設備 v${c.versions.shared}</div>
+                ${c.error ? `<div style="color:var(--error);"><strong>連線訊息：</strong>${esc(c.error)}</div>` : ''}
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                ${!c.user
+                  ? `<button class="btn-primary" onclick="window.__isoApp.cloudSignIn()">使用 Google 帳號登入並同步</button>`
+                  : `<button class="btn-secondary" onclick="window.__isoApp.cloudSignOut()">登出 Google 帳號</button>
+                     ${c.authorized ? `<button class="btn-primary" onclick="window.__isoApp.cloudForcePush()">立即將目前畫面同步上傳至雲端</button>` : ''}`
+                }
+              </div>
+            </div>
+
+            <div class="surface-card p-4 lg:col-span-6 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-sm font-bold">授權存取白名單 (${c.allowedEmails.length} 人)</h2>
+                  <p class="text-xs text-[var(--muted-foreground)]">僅列於此名單之 Google 帳號可讀寫雲端資料庫；未授權外人無法存取</p>
+                </div>
+                <span class="badge badge-primary">管理員：sls95125@gmail.com</span>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                ${c.allowedEmails.map(em => `
+                  <span class="badge">
+                    <span>${esc(em)}</span>
+                    ${isAdmin && em !== 'sls95125@gmail.com' ? `<button class="ml-1 font-bold" style="color:var(--error);" onclick="window.__isoApp.removeAllowedEmail('${esc(em)}')">×</button>` : ''}
+                  </span>
+                `).join('')}
+              </div>
+
+              ${isAdmin ? `
+                <div class="flex gap-2">
+                  <input id="new-allow-email" class="input-ctrl" type="email" placeholder="輸入同仁 Google Email (例如 colleague@gmail.com)" />
+                  <button class="btn-primary shrink-0" onclick="window.__isoApp.addAllowedEmail()">+ 新增授權</button>
+                </div>
+              ` : `<div class="text-xs text-[var(--muted-foreground)]">使用管理員帳號 (sls95125@gmail.com) 登入後即可在此增減同仁 Email。</div>`}
+            </div>
+          </div>
+
+          <div class="surface-card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-sm font-bold">ISO 14067 雲端修改稽核歷程表 (唯讀不可竄改 · 最近 50 筆)</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">自動記錄每次盤查增修的人員、時間與數值變更，供 TÜV Rheinland 查證追溯</p>
+              </div>
+            </div>
+            <div class="overflow-x-auto border border-[var(--border)] rounded-lg max-h-[420px]">
+              <table class="data-table">
+                <thead><tr><th>時間</th><th>操作</th><th>目標項目</th><th>變更摘要</th><th>操作人員</th></tr></thead>
+                <tbody>${logsHtml}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function updateCloudChrome() {
+      const c = cloudState;
+      const dot = document.getElementById('cloud-dot');
+      const txt = document.getElementById('cloud-btn-text');
+      const banner = document.getElementById('cloud-banner');
+      if (dot && txt) {
+        if (c.authorized) { dot.style.background = 'var(--success)'; txt.textContent = '☁ 雲端同步中'; }
+        else if (c.user) { dot.style.background = 'var(--error)'; txt.textContent = '未在白名單'; }
+        else { dot.style.background = 'var(--warning)'; txt.textContent = '登入 Google 同步'; }
+      }
+      if (banner) {
+        if (c.authorized) {
+          banner.classList.add('hidden');
+        } else if (c.user && !c.authorized) {
+          banner.classList.remove('hidden');
+          banner.innerHTML = `<div class="surface-subtle p-3 flex flex-wrap items-center justify-between gap-2 text-xs"><span style="color:var(--error);"><strong>帳號 ${esc(c.user.email)} 尚未授權讀取雲端資料</strong>：請管理員 (sls95125@gmail.com) 於「雲端同步與修改歷程」加入白名單。</span><button class="btn-secondary text-xs" onclick="window.__isoApp.cloudSignOut()">切換帳號</button></div>`;
+        } else {
+          banner.classList.remove('hidden');
+          banner.innerHTML = `<div class="surface-subtle p-3 flex flex-wrap items-center justify-between gap-2 text-xs"><div><strong style="color:var(--primary);">Google Cloud Firebase 已就緒 (boltun-iso14067)：</strong>目前為本機瀏覽狀態，登入 Google 帳號即可與團隊即時同步雲端資料與稽核歷程。${c.error ? ' <span style="color:var(--error);">(' + esc(c.error) + ')</span>' : ''}</div><button class="btn-primary text-xs" onclick="window.__isoApp.cloudSignIn()">使用 Google 帳號登入同步</button></div>`;
+        }
+      }
+    }
+
     function renderAll() {
+      updateCloudChrome();
       const all = computeAll();
       document.body.classList.toggle('audit-mode', !!state.auditMode);
       document.getElementById('toggle-live-sync').checked = !!state.liveSync;
@@ -2811,6 +2946,7 @@
       else if (ui.activeTab === 'inventory') main.innerHTML = renderInventory(all);
       else if (ui.activeTab === 'equipment') main.innerHTML = renderEquipment(all);
       else if (ui.activeTab === 'audit') main.innerHTML = renderAudit(all);
+      else if (ui.activeTab === 'cloud') main.innerHTML = renderCloudTab(all);
       else if (ui.activeTab === 'lineage') main.innerHTML = renderLineage(all);
     }
 
@@ -2818,7 +2954,7 @@
       btn.addEventListener('click', () => { ui.activeTab = btn.dataset.tab; renderAll(); });
     });
     document.getElementById('toggle-live-sync').addEventListener('change', e => {
-      state.liveSync = e.target.checked; saveState(); renderAll();
+      state.liveSync = e.target.checked; saveState({ scope: 'shared', action: '切換連動', target: '設備用電即時連動', summary: state.liveSync ? '開啟設備與電力即時連動' : '切換為 2026-11-06 鎖定值' }); renderAll();
       showToast(state.liveSync ? '已開啟雙產品設備與電力即時連動！' : '已切換回 2026-11-06 查證鎖定值');
     });
     document.getElementById('toggle-audit-mode').addEventListener('change', e => {
@@ -2826,12 +2962,19 @@
       showToast(state.auditMode ? '已切換為稽核簡報模式' : '已恢復增修編輯模式');
     });
     document.getElementById('btn-export-dual').addEventListener('click', exportDualXlsx);
+    const cloudAuthBtn = document.getElementById('btn-cloud-auth');
+    if (cloudAuthBtn) {
+      cloudAuthBtn.addEventListener('click', () => {
+        if (cloudState.user) { ui.activeTab = 'cloud'; renderAll(); }
+        else window.__isoApp.cloudSignIn();
+      });
+    }
     document.getElementById('btn-reset-data').addEventListener('click', () => {
       if (!confirm('確定要清除本機修改並還原螺絲、螺帽與設備表至 2026-11-06 原始基準嗎？')) return;
       localStorage.removeItem(STORAGE_KEY);
       state = buildInitialState(RAW_SEED);
       ui.simWirePct = 0; ui.simElecEf = 0.6058; ui.simHotspotPct = 0;
-      renderAll(); showToast('已還原雙產品 2026-11-06 原始基準');
+      saveState({ scope: 'all', action: '重置基準', target: '全部工作表', summary: '還原至 2026-11-06 查證基準數據' }); renderAll(); showToast('已還原雙產品 2026-11-06 原始基準');
     });
 
     window.__isoApp = {
@@ -2876,6 +3019,41 @@
       exportSingleXlsx,
       generateDualXlsxBytes,
       generateSingleXlsxBytes,
+      cloudSignIn() { if (window.__cloudBridge) window.__cloudBridge.signIn(); else showToast('請於線上網址開啟以使用 Google 登入'); },
+      cloudSignOut() { if (window.__cloudBridge) window.__cloudBridge.signOut(); },
+      cloudForcePush() { if (window.__cloudBridge) window.__cloudBridge.forcePushAll(); },
+      addAllowedEmail() {
+        const inp = document.getElementById('new-allow-email');
+        if (inp && inp.value.trim() && window.__cloudBridge) window.__cloudBridge.updateAllowlist(inp.value.trim().toLowerCase(), true);
+      },
+      removeAllowedEmail(em) {
+        if (window.__cloudBridge) window.__cloudBridge.updateAllowlist(em, false);
+      },
+      __getCloudHooks() {
+        return {
+          state, cloudState, renderAll, showToast,
+          applyRemoteProduct(pk, payload) {
+            state.products[pk].info = payload.info;
+            state.products[pk].alloc = payload.alloc;
+            state.products[pk].materials = payload.materials;
+            state.products[pk].manufacturing = payload.manufacturing;
+            state.products[pk].wastes = payload.wastes;
+          },
+          applyRemoteShared(payload) {
+            state.elec = payload.elec;
+            state.equipment = payload.equipment;
+            if (payload.elecEf) state.elecEf = payload.elecEf;
+            if (typeof payload.liveSync === 'boolean') state.liveSync = payload.liveSync;
+          },
+          exportProductPayload(pk) {
+            const p = state.products[pk];
+            return JSON.stringify({ info: p.info, alloc: p.alloc, materials: p.materials, manufacturing: p.manufacturing, wastes: p.wastes });
+          },
+          exportSharedPayload() {
+            return JSON.stringify({ elec: state.elec, equipment: state.equipment, elecEf: state.elecEf, liveSync: state.liveSync });
+          }
+        };
+      }
     };
 
 
@@ -2891,6 +3069,239 @@
     }
     renderAll();
   })();
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, addDoc, collection, query, orderBy, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCy4JP4FnJ1s86wHrs7p_nHumMoAkOkHg0",
+      authDomain: "boltun-iso14067.firebaseapp.com",
+      projectId: "boltun-iso14067",
+      storageBucket: "boltun-iso14067.firebasestorage.app",
+      messagingSenderId: "876863251714",
+      appId: "1:876863251714:web:b3dbf2147c8be1238f4e1b"
+    };
+
+    const hooks = window.__isoApp && window.__isoApp.__getCloudHooks ? window.__isoApp.__getCloudHooks() : null;
+    if (hooks && location.protocol !== 'file:') {
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+      const provider = new GoogleAuthProvider();
+      let unsubs = [];
+      let suppressToastOnce = true;
+
+      function clearListeners() {
+        unsubs.forEach(u => { try { u(); } catch(e) {} });
+        unsubs = [];
+      }
+
+      async function writeAuditLog(user, meta) {
+        try {
+          await addDoc(collection(db, 'iso14067_audit_logs'), {
+            action: String(meta.action || '更新').slice(0, 40),
+            productKey: ['screw','nut','shared','system'].includes(meta.scope) ? meta.scope : 'system',
+            target: String(meta.target || '資料表').slice(0, 200),
+            summary: String(meta.summary || '更新').slice(0, 500),
+            actorEmail: user.email,
+            actorName: (user.displayName || user.email).slice(0, 100),
+            actorUid: user.uid,
+            createdAt: serverTimestamp(),
+          });
+        } catch (e) { console.warn('Audit log write warning:', e); }
+      }
+
+      async function seedIfEmpty(user) {
+        const cs = hooks.cloudState;
+        const accessRef = doc(db, 'iso14067_config', 'access');
+        const accessSnap = await getDoc(accessRef);
+        if (!accessSnap.exists() && user.email === 'sls95125@gmail.com') {
+          await setDoc(accessRef, {
+            adminEmail: 'sls95125@gmail.com',
+            allowedEmails: ['sls95125@gmail.com'],
+            updatedAt: serverTimestamp(),
+            updatedBy: user.email,
+          });
+        }
+        const docsToSeed = [
+          { id: 'screw_c2610_0003', type: 'product', fn: () => hooks.exportProductPayload('screw'), verKey: 'screw' },
+          { id: 'nut_c2610_0006', type: 'product', fn: () => hooks.exportProductPayload('nut'), verKey: 'nut' },
+          { id: 'shared_equip_elec', type: 'shared', fn: () => hooks.exportSharedPayload(), verKey: 'shared' },
+        ];
+        let seededAny = false;
+        for (const d of docsToSeed) {
+          const ref = doc(db, 'iso14067_workspaces', d.id);
+          const snap = await getDoc(ref);
+          if (!snap.exists()) {
+            await setDoc(ref, {
+              docType: d.type,
+              payloadJson: d.fn(),
+              version: 1,
+              updatedAt: serverTimestamp(),
+              updatedBy: user.email,
+            });
+            seededAny = true;
+          }
+        }
+        if (seededAny) {
+          await writeAuditLog(user, { scope: 'system', action: '雲端初始化', target: 'Firestore 雙產品基準庫', summary: '首次將 2026-11-06 螺絲與螺帽資料同步至 Google Cloud' });
+        }
+      }
+
+      function subscribeAll(user) {
+        clearListeners();
+        const cs = hooks.cloudState;
+        suppressToastOnce = true;
+
+        unsubs.push(onSnapshot(doc(db, 'iso14067_config', 'access'), snap => {
+          if (snap.exists()) {
+            const data = snap.data();
+            cs.allowedEmails = Array.isArray(data.allowedEmails) ? data.allowedEmails : ['sls95125@gmail.com'];
+            hooks.renderAll();
+          }
+        }, err => { cs.error = err.message; hooks.renderAll(); }));
+
+        const watchWs = (docId, applyFn, verKey) => {
+          unsubs.push(onSnapshot(doc(db, 'iso14067_workspaces', docId), snap => {
+            if (!snap.exists()) return;
+            const d = snap.data();
+            if (d.payloadJson) {
+              try {
+                applyFn(JSON.parse(d.payloadJson));
+                cs.versions[verKey] = d.version || 1;
+                cs.lastSyncBy = d.updatedBy || '';
+                cs.lastSyncAt = d.updatedAt && d.updatedAt.toDate ? d.updatedAt.toDate().toLocaleString('zh-TW') : '剛剛';
+                hooks.renderAll();
+                if (!suppressToastOnce && d.updatedBy && d.updatedBy !== user.email) {
+                  hooks.showToast(`☁ 已同步雲端最新資料 (由 ${d.updatedBy} 更新)`);
+                }
+              } catch (e) { console.error(e); }
+            }
+          }, err => { cs.error = err.message; hooks.renderAll(); }));
+        };
+
+        watchWs('screw_c2610_0003', p => hooks.applyRemoteProduct('screw', p), 'screw');
+        watchWs('nut_c2610_0006', p => hooks.applyRemoteProduct('nut', p), 'nut');
+        watchWs('shared_equip_elec', p => hooks.applyRemoteShared(p), 'shared');
+
+        const q = query(collection(db, 'iso14067_audit_logs'), orderBy('createdAt', 'desc'), limit(50));
+        unsubs.push(onSnapshot(q, snap => {
+          cs.auditLogs = snap.docs.map(docSnap => {
+            const x = docSnap.data();
+            return {
+              ...x,
+              timeStr: x.createdAt && x.createdAt.toDate ? x.createdAt.toDate().toLocaleString('zh-TW') : '剛剛'
+            };
+          });
+          suppressToastOnce = false;
+          hooks.renderAll();
+        }, err => { console.warn(err); }));
+      }
+
+      onAuthStateChanged(auth, async user => {
+        const cs = hooks.cloudState;
+        clearListeners();
+        cs.user = user || null;
+        cs.authorized = false;
+        cs.error = '';
+        if (!user) { hooks.renderAll(); return; }
+        try {
+          // Verify authorization by checking access doc or admin email
+          if (user.email === 'sls95125@gmail.com') {
+            cs.authorized = true;
+            await seedIfEmpty(user);
+            subscribeAll(user);
+          } else {
+            const accessSnap = await getDoc(doc(db, 'iso14067_config', 'access'));
+            if (accessSnap.exists() && (accessSnap.data().allowedEmails || []).includes(user.email)) {
+              cs.authorized = true;
+              subscribeAll(user);
+            } else {
+              cs.authorized = false;
+            }
+          }
+        } catch (e) {
+          if (String(e.message || '').includes('permission') || String(e.code || '').includes('permission-denied')) {
+            cs.error = '請先至 Firebase Console → Firestore → 規則(Rules) 貼上安全規則並發布';
+          } else {
+            cs.error = e.message || String(e);
+          }
+        }
+        hooks.renderAll();
+      });
+
+      window.__cloudBridge = {
+        isReady: () => !!(hooks.cloudState.user && hooks.cloudState.authorized),
+        async signIn() {
+          try {
+            await signInWithPopup(auth, provider);
+          } catch (e) {
+            hooks.cloudState.error = e.code === 'auth/unauthorized-domain'
+              ? '目前網域尚未加入 Firebase Authentication → Settings → Authorized domains 白名單'
+              : (e.message || String(e));
+            hooks.renderAll();
+            hooks.showToast('登入提示：' + hooks.cloudState.error);
+          }
+        },
+        async signOut() {
+          clearListeners();
+          await signOut(auth);
+          hooks.showToast('已登出 Google 帳號');
+        },
+        async pushUpdate(meta) {
+          const user = hooks.cloudState.user;
+          if (!user || !hooks.cloudState.authorized) return;
+          const cs = hooks.cloudState;
+          try {
+            const scopes = meta.scope === 'all' ? ['screw', 'nut', 'shared'] : [meta.scope];
+            for (const sc of scopes) {
+              if (sc === 'screw') {
+                await setDoc(doc(db, 'iso14067_workspaces', 'screw_c2610_0003'), {
+                  docType: 'product', payloadJson: hooks.exportProductPayload('screw'),
+                  version: (cs.versions.screw || 1) + 1, updatedAt: serverTimestamp(), updatedBy: user.email
+                });
+              } else if (sc === 'nut') {
+                await setDoc(doc(db, 'iso14067_workspaces', 'nut_c2610_0006'), {
+                  docType: 'product', payloadJson: hooks.exportProductPayload('nut'),
+                  version: (cs.versions.nut || 1) + 1, updatedAt: serverTimestamp(), updatedBy: user.email
+                });
+              } else if (sc === 'shared') {
+                await setDoc(doc(db, 'iso14067_workspaces', 'shared_equip_elec'), {
+                  docType: 'shared', payloadJson: hooks.exportSharedPayload(),
+                  version: (cs.versions.shared || 1) + 1, updatedAt: serverTimestamp(), updatedBy: user.email
+                });
+              }
+            }
+            await writeAuditLog(user, meta);
+          } catch (e) {
+            hooks.cloudState.error = e.message;
+            hooks.showToast('雲端同步失敗：' + e.message);
+          }
+        },
+        async forcePushAll() {
+          await this.pushUpdate({ scope: 'all', action: '手動上傳', target: '雙產品與共用設備總表', summary: '管理員手動將目前畫面資料覆蓋同步至雲端' });
+          hooks.showToast('☁ 已將雙產品與設備資料同步至 Google Cloud！');
+        },
+        async updateAllowlist(email, add) {
+          const user = hooks.cloudState.user;
+          if (!user || user.email !== 'sls95125@gmail.com') return;
+          const cur = new Set(hooks.cloudState.allowedEmails || ['sls95125@gmail.com']);
+          if (add) cur.add(email);
+          else if (email !== 'sls95125@gmail.com') cur.delete(email);
+          await setDoc(doc(db, 'iso14067_config', 'access'), {
+            adminEmail: 'sls95125@gmail.com',
+            allowedEmails: Array.from(cur),
+            updatedAt: serverTimestamp(),
+            updatedBy: user.email
+          });
+          await writeAuditLog(user, { scope: 'system', action: add ? '新增授權' : '移除授權', target: email, summary: add ? `開放 ${email} 存取雲端平台` : `移除 ${email} 存取權限` });
+          hooks.showToast(add ? `已新增授權：${email}` : `已移除授權：${email}`);
+        }
+      };
+    }
   </script>
 </body>
 </html>
